@@ -1,25 +1,28 @@
-# Simple LangChain Weather Agent
+# Simple LangChain Search Agent
 
-This example uses `ChatOpenAI` and a custom LangChain tool to answer questions
-about current weather. The tool retrieves live data from Open-Meteo.
+This example uses `ChatOpenAI` and the `TavilySearch` LangChain tool to answer
+questions that require current information from the web.
 
 ```text
-User question -> Agent -> Weather tool -> Open-Meteo -> Agent answer
+User question -> Agent -> TavilySearch -> Web results -> Agent answer
 ```
 
-## Configure OpenAI
+## Configure API Keys
 
-Add your OpenAI API key to the existing `.env` file in the project root:
+Add your OpenAI and Tavily API keys to the existing `.env` file in the project
+root:
 
 ```dotenv
 OPENAI_API_KEY=your_openai_api_key
 OPENAI_MODEL=gpt-5-mini
+TAVILY_API_KEY=your_tavily_api_key
 ```
 
 The ChatGPT subscription and OpenAI API billing are separate. The API key needs
-available API credits for the agent to call `ChatOpenAI`.
+available API credits for the agent to call `ChatOpenAI`. Tavily also requires a
+valid API key and available search usage.
 
-## Run the Weather Agent
+## Run the Search Agent
 
 ```bash
 uv run langchain-course
@@ -28,23 +31,23 @@ uv run langchain-course
 Ask a question such as:
 
 ```text
-Ask about the current weather: What is the weather in Austin, Texas?
+Ask a question: What are the latest major developments in AI agents?
 ```
 
-The agent decides when to call `get_current_weather`. That tool first resolves
-the city to coordinates, then requests current conditions from Open-Meteo.
+The agent decides when fresh web information is needed, calls `tavily_search`,
+and uses the returned snippets and URLs to write a sourced answer.
 
-## Test the Tool Without OpenAI
+## Test Tavily Without OpenAI
 
-The weather tool can be tested directly without spending OpenAI API credits:
+The Tavily tool can be tested directly without spending OpenAI API credits:
 
 ```bash
-uv run python -c "from langchain_course.weather_tool import get_current_weather; print(get_current_weather('Austin, Texas'))"
+uv run python -c "from dotenv import load_dotenv; load_dotenv(); from langchain_tavily import TavilySearch; print(TavilySearch(max_results=3).invoke({'query': 'latest LangChain news'}))"
 ```
 
 ## Enable LangSmith
 
-LangSmith tracing is optional. The weather agent works normally when tracing is
+LangSmith tracing is optional. The search agent works normally when tracing is
 disabled.
 
 1. Sign in to [LangSmith](https://smith.langchain.com/) and create an API key.

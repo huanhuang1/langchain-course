@@ -4,56 +4,74 @@ from dotenv import load_dotenv
 from langchain.agents import AgentExecutor, create_tool_calling_agent
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_openai import ChatOpenAI
+from langchain_tavily import TavilySearch
 from openai import APIConnectionError, AuthenticationError, RateLimitError
 
-from langchain_course.weather_tool import weather_tool
-
-# 把项目根目录 .env 中的 OPENAI_API_KEY、OPENAI_MODEL 等变量加载到环境中。
+# 把项目根目录 .env 中的 OpenAI、Tavily 和 LangSmith 配置加载到环境中。
 load_dotenv()
 
 
 def build_agent() -> AgentExecutor:
-    """Create a simple OpenAI agent that can look up current weather."""
+    """Create a general-purpose OpenAI agent that can search the web."""
     # ChatOpenAI 是 Agent 的“大脑”。如果 .env 没有设置 OPENAI_MODEL，
     # 就默认使用 gpt-5-mini。
     model = ChatOpenAI(model=os.getenv("OPENAI_MODEL", "gpt-5-mini"))
 
+    # TavilySearch 已经是一个完整的 LangChain Tool，不需要再手动使用 Tool 包装。
+    # basic 搜索成本较低；最多返回 5 条结果，并保留 URL 供模型引用。
+    search_tool = TavilySearch(
+        max_results=5,
+        topic="general",
+        search_depth="basic",
+        include_answer=False,
+        include_raw_content=False,
+        handle_tool_error=True,
+    )
+
     # ChatPromptTemplate 决定模型每次思考时能看到哪些消息。
     prompt = ChatPromptTemplate.from_messages(
         [
-            # system 消息规定 Agent 的角色和使用工具的原则。
+            # system 消息规定 Agent 何时搜索，以及如何使用搜索结果。
             (
                 "system",
-                "You are a helpful weather assistant. Use the "
-                "get_current_weather tool whenever the user asks about current "
-                "weather. Never invent current conditions. If the tool returns "
-                "an error, explain it clearly.",
+                "You are a helpful research assistant. Use the tavily_search "
+                "tool whenever the user asks about current events, recent "
+                "information, or facts that should be verified on the web. "
+                "Base the answer on the search results and include the source "
+                "URLs. Never invent sources. If the results are insufficient, "
+                "say so clearly.",
             ),
             # 调用 agent.invoke({"input": question}) 时，{input} 会被替换成
             # 用户真正输入的问题。
             ("human", "{input}"),
             # AgentExecutor 会把之前的 Tool Call 和 Tool 返回结果放在这里。
-            # 模型第二次被调用时，就能通过 scratchpad 看到天气数据。
+            # 模型第二次被调用时，就能通过 scratchpad 看到搜索结果。
             MessagesPlaceholder(variable_name="agent_scratchpad"),
         ]
     )
 
-    # tools 是允许 Agent 使用的工具清单。目前只有实时天气工具。
-    tools = [weather_tool]
+    # tools 是允许 Agent 使用的工具清单。目前只有通用网页搜索工具。
+    tools = [search_tool]
 
     # 这里创建的是“决策逻辑”：让模型看到工具的名称、描述和参数，
-    # 从而决定什么时候调用 get_current_weather；它本身不会执行工具。
+    # 从而决定什么时候调用 tavily_search；它本身不会执行工具。
     agent = create_tool_calling_agent(model, tools, prompt)
 
     # AgentExecutor 是“运行引擎”：它执行模型选择的工具，把结果写入
     # agent_scratchpad，再次调用模型，直到模型返回最终答案。
     # tools 在这里再次传入，是为了让执行器拿到真正的 Python 函数。
-    return AgentExecutor(agent=agent, tools=tools, verbose=True)
+    return AgentExecutor(
+        agent=agent,
+        tools=tools,
+        verbose=True,
+        # 防止模型为了确认答案无限搜索，控制 Tavily 和 OpenAI API 用量。
+        max_iterations=5,
+    )
 
 
 def main() -> None:
     # 从终端读取用户问题，并去掉首尾空格。
-    question = input("Ask about the current weather: ").strip()
+    question = input("Ask a question: ").strip()
     if not question:
         print("Question cannot be empty.")
         return
