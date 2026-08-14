@@ -1,55 +1,51 @@
-# Simple LangChain Example
+# Simple LangChain Weather Agent
 
-This example uses Ollama to run `gemma3:1b` locally and demonstrates a common
-LangChain workflow:
+This example uses `ChatOpenAI` and a custom LangChain tool to answer questions
+about current weather. The tool retrieves live data from Open-Meteo.
 
 ```text
-User question -> Prompt Template -> Chat Model -> Output Parser -> String answer
+User question -> Agent -> Weather tool -> Open-Meteo -> Agent answer
 ```
 
-## Install Ollama
+## Configure OpenAI
 
-Install the macOS application from the [Ollama website](https://ollama.com/download/mac),
-then download the model:
+Add your OpenAI API key to the existing `.env` file in the project root:
 
-```bash
-ollama pull gemma3:1b
+```dotenv
+OPENAI_API_KEY=your_openai_api_key
+OPENAI_MODEL=gpt-5-mini
 ```
 
-Confirm that the model has been downloaded:
+The ChatGPT subscription and OpenAI API billing are separate. The API key needs
+available API credits for the agent to call `ChatOpenAI`.
 
-```bash
-ollama list
-```
-
-If the terminal reports `ollama: command not found`, use the executable's full path:
-
-```bash
-/Applications/Ollama.app/Contents/Resources/ollama list
-```
-
-## Run the LangChain Example
+## Run the Weather Agent
 
 ```bash
 uv run langchain-course
 ```
 
-The program will ask you to enter a question, for example:
+Ask a question such as:
 
 ```text
-Please input your question: What is a LangChain chain?
+Ask about the current weather: What is the weather in Austin, Texas?
 ```
 
-Data flow:
+The agent decides when to call `get_current_weather`. That tool first resolves
+the city to coordinates, then requests current conditions from Open-Meteo.
 
-```text
-Question -> ChatPromptTemplate -> ChatOllama -> StrOutputParser -> Answer
+## Test the Tool Without OpenAI
+
+The weather tool can be tested directly without spending OpenAI API credits:
+
+```bash
+uv run python -c "from langchain_course.weather_tool import get_current_weather; print(get_current_weather('Austin, Texas'))"
 ```
 
 ## Enable LangSmith
 
-LangSmith tracing is optional. The local Ollama example works normally when
-tracing is disabled.
+LangSmith tracing is optional. The weather agent works normally when tracing is
+disabled.
 
 1. Sign in to [LangSmith](https://smith.langchain.com/) and create an API key.
 2. Open the existing `.env` file in the project root and add these variables:
