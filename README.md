@@ -2,6 +2,11 @@
 
 **Peeling back the layers of a LangChain agent — from high-level abstractions down to raw prompt engineering.**
 
+## 中文详解
+
+如果你希望逐步理解前两个实现为什么存在、每一轮 Agent Loop 发生了什么，
+请阅读 [`AGENT_LOOP_EXPLAINED_CN.md`](AGENT_LOOP_EXPLAINED_CN.md)。
+
 In this section we build the **same shopping assistant agent** three different ways. Each time we remove a layer of abstraction, so you can see exactly what's happening underneath.
 
 ## The Big Idea
