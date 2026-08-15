@@ -7,23 +7,27 @@
 如果你希望逐步理解前两个实现为什么存在、每一轮 Agent Loop 发生了什么，
 请阅读 [`AGENT_LOOP_EXPLAINED_CN.md`](AGENT_LOOP_EXPLAINED_CN.md)。
 
-In this section we build the **same shopping assistant agent** three different ways. Each time we remove a layer of abstraction, so you can see exactly what's happening underneath.
+In this section we build the **same shopping assistant agent** four different ways. Each time we remove a layer of abstraction, so you can see exactly what's happening underneath.
 
 ## The Big Idea
 
-Every AI agent — whether built with LangChain, LlamaIndex, CrewAI, or from scratch — follows the same core loop. We build it three times, each time peeling off a layer:
+Every AI agent — whether built with LangChain, LlamaIndex, CrewAI, or from scratch — follows the same core loop. We build it four times, each time peeling off a layer:
 
-1. **Start with LangChain** — this is how you'd normally build an agent. `@tool`, `bind_tools()`, `init_chat_model()`. It just works. But what's actually happening underneath?
-2. **Peel off LangChain** — build the same agent from scratch using only the Ollama SDK. Now you see what LangChain was doing for you: hand-written JSON schemas, manual message routing, raw tool dispatch.
-3. **Peel off function calling** — go even deeper. Modern LLMs have built-in function calling, but that's a recent feature (June 2023). Before that, agents worked through pure prompt engineering: the **ReAct pattern**. We strip away function calling entirely and build it with just a prompt template and regex.
+0. **Start with `create_agent()`** — this is the concise, high-level LangChain API you would normally use. LangChain manages the complete agent loop for you.
+1. **Open up the agent loop** — keep LangChain's tools and messages, but write the loop yourself with `bind_tools()` so you can see how tool calling works.
+2. **Peel off LangChain** — build the same agent from scratch using only the Ollama SDK. Now you see the hand-written JSON schemas, manual message routing, and raw tool dispatch.
+3. **Peel off function calling** — go even deeper and rebuild the agent with the original **ReAct pattern**, a prompt template, and regex.
 
 ```
 ┌─────────────────────────────────────────────┐
-│  File 1: LangChain                          │  ← @tool, bind_tools(), ToolMessage
+│  File 0: LangChain create_agent()            │  ← Complete managed agent loop
 │  ┌────────────────────────────────────────┐  │
-│  │  File 2: Raw Function Calling          │  │  ← Hand-written JSON schemas, ollama.chat()
+│  │  File 1: Manual Loop with LangChain    │  │  ← @tool, bind_tools(), ToolMessage
 │  │  ┌─────────────────────────────────┐   │  │
-│  │  │  File 3: Raw ReAct Prompt       │   │  │  ← Prompt template, regex, scratchpad
+│  │  │  File 2: Raw Function Calling  │   │  │  ← Hand-written schemas, ollama.chat()
+│  │  │  ┌──────────────────────────┐   │   │  │
+│  │  │  │ File 3: Raw ReAct       │   │   │  │  ← Prompt, regex, scratchpad
+│  │  │  └──────────────────────────┘   │   │  │
 │  │  └─────────────────────────────────┘   │  │
 │  └────────────────────────────────────────┘  │
 └─────────────────────────────────────────────┘
@@ -59,19 +63,30 @@ graph TB
     style Loop fill:#fafafa,stroke:#bdbdbd,stroke-width:1px,stroke-dasharray: 5 5
 ```
 
-What changes across the three files is **how** each step is implemented:
+What changes across the four files is **how** each step is implemented:
 
-| Step | File 1 (LangChain) | File 2 (Raw Function Calling) | File 3 (Raw ReAct) |
-|------|------|------|------|
-| **Reason** | LLM returns structured `tool_calls` | LLM returns structured `tool_calls` | LLM outputs text: `Thought: ... Action: ...` |
-| **Parse** | `ai_message.tool_calls[0]` | `message.tool_calls[0].function` | Regex: `r"Action:\s*(.+)"` |
-| **Execute** | `tool.invoke(args)` | `tools[name](**args)` | `tools[name](*args)` |
-| **Observe** | Append `ToolMessage` | Append `{"role": "tool"}` dict | Append to scratchpad string |
-| **Finish** | No tool calls in response | No tool calls in response | `"Final Answer:"` found in text |
+| Step | File 0 (`create_agent`) | File 1 (manual LangChain loop) | File 2 (raw function calling) | File 3 (raw ReAct) |
+|------|------|------|------|------|
+| **Reason** | Managed by LangChain | LLM returns structured `tool_calls` | LLM returns structured `tool_calls` | LLM outputs `Thought: ... Action: ...` text |
+| **Parse** | Managed by LangChain | `ai_message.tool_calls[0]` | `message.tool_calls[0].function` | Regex: `r"Action:\s*(.+)"` |
+| **Execute** | Managed by LangChain | `tool.invoke(args)` | `tools[name](**args)` | `tools[name](*args)` |
+| **Observe** | Managed by LangChain | Append `ToolMessage` | Append a `{"role": "tool"}` dict | Append to the scratchpad string |
+| **Finish** | Managed by LangChain | No tool calls in response | No tool calls in response | `"Final Answer:"` found in text |
 
 ---
 
 ## Implementations
+
+### 0. LangChain `create_agent()`
+**File:** [`0_agent_langchain_create_agent.py`](0_agent_langchain_create_agent.py)
+
+This is the short, high-level implementation you would normally write in an application. You provide a chat model, tools, and a system prompt; `create_agent()` manages the tool schemas, model calls, tool dispatch, `ToolMessage` creation, and iteration automatically.
+
+Use this file first, then compare it with file 1 to see the loop hidden behind a single `agent.invoke()` call.
+
+**Stack:** `langchain`, `langchain-ollama`
+
+---
 
 ### 1. LangChain Tool Calling
 **File:** [`1_agent_loop_langchain_tool_calling.py`](1_agent_loop_langchain_tool_calling.py)
@@ -164,12 +179,13 @@ The discount tiers use non-obvious percentages (bronze: 5%, silver: 12%, gold: 2
 ## Quick Start
 
 ```bash
-git checkout project/agents-under-the-hood
+git checkout hugo/agent-under-hood-without-langchian
 uv sync
 ```
 
 Run each implementation:
 ```bash
+uv run python 0_agent_langchain_create_agent.py
 uv run python 1_agent_loop_langchain_tool_calling.py
 uv run python 2_agent_loop_raw_function_calling.py
 uv run python 3_raw_react_prompt.py
