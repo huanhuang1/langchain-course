@@ -1,6 +1,6 @@
 # LangChain RAG Ingestion with Pinecone
 
-This branch demonstrates the ingestion half of a RAG pipeline:
+This branch demonstrates the ingestion and retrieval parts of a RAG pipeline:
 
 ```text
 mediumblog1.txt
@@ -10,6 +10,15 @@ mediumblog1.txt
     -> OpenAIEmbeddings
     -> PineconeVectorStore
     -> Pinecone index
+
+question
+    -> OpenAIEmbeddings
+    -> Pinecone Retriever
+    -> relevant LangChain Documents
+    -> ChatPromptTemplate
+    -> ChatOpenAI
+    -> StrOutputParser
+    -> answer
 ```
 
 ## What the script does
@@ -64,6 +73,25 @@ Ingested 20 vector(s) into index='langchain-course-rag', namespace='medium-blog'
 
 The exact number of documents and chunks depends on the loader and content.
 
+## Test retrieval
+
+After ingestion has populated the index, ask a question with:
+
+```bash
+uv run python main.py "What is a vector database?"
+```
+
+You can also enter the question interactively:
+
+```bash
+uv run python main.py
+```
+
+[`main.py`](main.py) uses LangChain Expression Language (LCEL) to convert the
+question into an embedding, retrieve relevant `Document` chunks from Pinecone,
+place their text into a prompt, call `ChatOpenAI`, and parse the result into a
+plain string. The chain is composed with LangChain's `|` operator.
+
 ## Configuration
 
 | Environment variable | Default | Purpose |
@@ -77,6 +105,8 @@ The exact number of documents and chunks depends on the loader and content.
 | `PINECONE_NAMESPACE` | `medium-blog` | Logical partition within the index |
 | `PINECONE_CLOUD` | `aws` | Serverless cloud provider |
 | `PINECONE_REGION` | `us-east-1` | Serverless region |
+| `RETRIEVER_TOP_K` | `3` | Number of chunks returned per query |
+| `OPENAI_CHAT_MODEL` | `gpt-5-mini` | Chat model used to generate the RAG answer |
 
 If the index already exists, the script uses that index's dimension when
 creating OpenAI embeddings. Pinecone requires every vector in an index to have
@@ -94,5 +124,5 @@ For compatibility with the original course setup, `INDEX_NAME` is used when
 - **Embedding model:** converts each chunk into a numeric semantic vector.
 - **Pinecone:** stores vectors and retrieves the closest chunks later.
 
-This script only builds the searchable knowledge base. Querying Pinecone and
-passing retrieved context to a chat model is the next half of the RAG pipeline.
+`ingestion.py` builds the searchable knowledge base, while `main.py` runs a
+complete LCEL RAG chain that retrieves context and passes it to a chat model.
